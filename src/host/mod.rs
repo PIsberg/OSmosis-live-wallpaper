@@ -6,18 +6,21 @@
 //! | OS            | DesktopPinner                                   | OcclusionDetector              | PointerSource            |
 //! |---------------|-------------------------------------------------|--------------------------------|--------------------------|
 //! | Windows       | WorkerW / Progman reparenting (done)            | top-level window coverage (done)| GetCursorPos polling (done) |
-//! | Linux Wayland | wlr-layer-shell surface on the background layer | layer-shell / compositor hints | the surface gets input directly |
-//! | Linux X11     | _NET_WM_WINDOW_TYPE_DESKTOP window              | _NET_CLIENT_LIST geometry      | XQueryPointer            |
+//! | Linux Wayland | wlr-layer-shell surface on the background layer (done) | none: always visible | the surface gets input directly (done) |
+//! | Linux X11     | _NET_WM_WINDOW_TYPE_DESKTOP window (done)       | _NET_CLIENT_LIST_STACKING coverage (done) | the window gets input directly (done) |
 //! | macOS         | window at kCGDesktopWindowLevel                 | CGWindowListCopyWindowInfo     | NSEvent.mouseLocation    |
 
-// Implemented on Windows only so far; other OSes compile these seams unused.
-#![cfg_attr(not(windows), allow(dead_code))]
+// The pin and pointer seams are Windows-shaped (a native handle, forwarded input); the Linux host
+// needs neither, and other OSes compile them unused.
+#![cfg_attr(not(all(windows, feature = "desktop")), allow(dead_code))]
 
 use crate::server::{Hub, Visibility};
 use std::sync::Arc;
 use std::time::Duration;
 
-#[cfg(windows)]
+#[cfg(all(target_os = "linux", feature = "desktop"))]
+mod linux;
+#[cfg(all(windows, feature = "desktop"))]
 mod windows;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -68,7 +71,7 @@ pub fn coverage(rects: &[(i32, i32, i32, i32)], screen: (i32, i32, i32, i32)) ->
     covered as f32 / (GX * GY) as f32
 }
 
-#[cfg(windows)]
+#[cfg(all(windows, feature = "desktop"))]
 pub fn run(
     mode: crate::Mode,
     url: &str,
@@ -79,7 +82,18 @@ pub fn run(
     windows::run(mode, url, hub, duration, no_pause)
 }
 
-#[cfg(not(windows))]
+#[cfg(all(target_os = "linux", feature = "desktop"))]
+pub fn run(
+    mode: crate::Mode,
+    url: &str,
+    hub: Arc<Hub>,
+    duration: Option<Duration>,
+    no_pause: bool,
+) -> Result<(), String> {
+    linux::run(mode, url, hub, duration, no_pause)
+}
+
+#[cfg(not(all(any(windows, target_os = "linux"), feature = "desktop")))]
 pub fn run(
     _mode: crate::Mode,
     _url: &str,
@@ -87,11 +101,14 @@ pub fn run(
     _duration: Option<Duration>,
     _no_pause: bool,
 ) -> Result<(), String> {
-    Err(
+    Err(if cfg!(any(windows, target_os = "linux")) {
+        "this build has no desktop host (built without the `desktop` feature). Run `osmosis serve` \
+         and load the printed URL in a browser or wallpaper engine."
+    } else {
         "no native desktop host on this OS yet. Run `osmosis serve` and load the printed URL in a \
-         wallpaper host (Linux: Hidamari / xwinwrap / a layer-shell webview; macOS: Plash)."
-            .into(),
-    )
+         wallpaper host (macOS: Plash)."
+    }
+    .into())
 }
 
 #[cfg(test)]

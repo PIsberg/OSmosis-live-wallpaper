@@ -24,7 +24,8 @@ use tokio::sync::broadcast;
 /// Host visibility, as reported by the desktop host (wallpaper mode).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
-#[cfg_attr(not(windows), allow(dead_code))] // only the Windows host reports Occluded / Locked so far
+// only the Windows host reports Locked; Occluded comes from the Windows and X11 hosts
+#[cfg_attr(not(all(windows, feature = "desktop")), allow(dead_code))]
 pub enum Visibility {
     Visible = 0,
     Occluded = 1,
@@ -32,7 +33,10 @@ pub enum Visibility {
 }
 
 impl Visibility {
-    #[cfg_attr(not(windows), allow(dead_code))]
+    #[cfg_attr(
+        not(all(any(windows, target_os = "linux"), feature = "desktop")),
+        allow(dead_code)
+    )]
     pub fn as_str(self) -> &'static str {
         match self {
             Visibility::Visible => "visible",
@@ -175,7 +179,11 @@ impl Hub {
             && self.host_vis.load(Ordering::Relaxed) == Visibility::Visible as u8
     }
 
-    #[cfg_attr(not(windows), allow(dead_code))] // called by the Windows host
+    // called by the desktop hosts
+    #[cfg_attr(
+        not(all(any(windows, target_os = "linux"), feature = "desktop")),
+        allow(dead_code)
+    )]
     pub fn set_host_visibility(&self, v: Visibility) {
         self.host_vis.store(v as u8, Ordering::Relaxed);
     }

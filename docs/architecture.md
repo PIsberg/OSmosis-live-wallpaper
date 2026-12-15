@@ -98,6 +98,33 @@ dominate; they are what gives running threads and context switches. Without root
   process left over from a killed instance cannot block the next launch. Stale folders are swept at
   startup.
 
+## Desktop host (Linux)
+
+`src/host/linux/`, behind the default `desktop` feature. GTK and wry are driven directly (no tao):
+a `gtk::Window` holds a `gtk::Box` that wry's `build_gtk` fills with a WebKitGTK webview, and a
+33 ms GLib timer does what the Windows event loop does (`--duration`, Ctrl+C and SIGTERM, the
+`ready` handshake, occlusion).
+
+- **Wayland**: the window becomes a wlr-layer-shell surface on the background layer, anchored to
+  all edges, exclusive zone -1, no keyboard focus. libgtk-layer-shell is opened with `dlopen`
+  (`layer.rs`), because the `gtk-layer-shell` crate is built on gtk 0.18 and wry 0.58 on gtk 0.19.
+- **X11**: a borderless `_NET_WM_WINDOW_TYPE_DESKTOP` window over the union of the monitors, kept
+  below, sticky, off the taskbar and pager.
+- **GNOME on Wayland**, or any Wayland session without the library: GDK is limited to its X11
+  backend before `gtk::init`, so the X11 path runs through XWayland. Not verified on GNOME.
+- **Occlusion (X11)**: every 500 ms, the windows in `_NET_CLIENT_LIST_STACKING` that are viewable,
+  not `_NET_WM_STATE_HIDDEN`, not of desktop type and not ours (`_NET_WM_PID`) go through the
+  same 32 x 18 coverage grid as on Windows; over 95% is occluded. Docks count, as the taskbar does
+  on Windows. Wayland gives clients no window list, so there it always reports visible.
+- **Pointer**: these surfaces receive input themselves, so the page's own mouse events work and
+  no PointerSource is needed.
+
+Verified with `scripts/linux-desktop-smoke.sh` in Docker (Debian trixie, WebKitGTK 4.1) and in CI:
+on Xvfb with openbox, preview opens and exits on `--duration`; the wallpaper window is
+`_NET_WM_WINDOW_TYPE_DESKTOP` at 1600 x 900; a maximized xterm makes it report `occluded` and closing
+it `visible`; on a headless sway the wallpaper takes the layer-shell path. Screenshots of all three
+show the full WebGL scene (software rendering).
+
 ## Guardrails
 
 - 30 fps cap, 15 fps when the machine is calm, zero frames when hidden or occluded.
@@ -133,21 +160,20 @@ check the same token (a wrong token on `/history` returns 403, checked from the 
 | Layer | Windows (done) | Linux | macOS |
 |---|---|---|---|
 | `TelemetryProvider` | `nt` | `procfs` (done); eBPF (aya) would add scheduler and fault events | `portable` today; native: libproc, `proc_pidinfo` |
-| `DesktopPinner` | Progman / WorkerW reparenting | Wayland: wlr-layer-shell background layer; X11: `_NET_WM_WINDOW_TYPE_DESKTOP` | window at `kCGDesktopWindowLevel` |
-| `OcclusionDetector` | window coverage grid | compositor hints, `_NET_CLIENT_LIST` geometry on X11 | `CGWindowListCopyWindowInfo` |
-| `PointerSource` | cursor polling | layer-shell surfaces receive input directly | `NSEvent.mouseLocation` |
+| `DesktopPinner` | Progman / WorkerW reparenting | done, as a GTK window: wlr-layer-shell background layer on Wayland, `_NET_WM_WINDOW_TYPE_DESKTOP` on X11 and XWayland | window at `kCGDesktopWindowLevel` |
+| `OcclusionDetector` | window coverage grid | `_NET_CLIENT_LIST_STACKING` coverage on X11 (done); none on Wayland | `CGWindowListCopyWindowInfo` |
+| `PointerSource` | cursor polling | not needed: the surface receives input directly | `NSEvent.mouseLocation` |
 | `procinfo` (path, icon) | image path, version info, icon | image path from `/proc/<pid>/exe`; name and PNG icon of the `.desktop` entry whose `Exec`, `TryExec` or `StartupWMClass` matches the executable (done; SVG-only icons give none) | not done |
 | `TelemetryProvider::dns` | DNS cache + reverse DNS | reverse DNS through `getnameinfo` (done) | not done |
 
-The webview itself (wry/tao) already supports Linux (WebKitGTK) and macOS (WKWebView). Until a
-native host exists, `osmosis serve` on Linux or macOS works with any wallpaper engine that can
-show a URL. The ordered plan for Linux, and what was verified there so far, is in
+wry also supports macOS (WKWebView). Until a macOS host exists, `osmosis serve` there works with
+any wallpaper engine that can show a URL. The ordered plan for Linux, and what was verified there so far, is in
 [linux-plan.md](linux-plan.md).
 
 ## Testing
 
 ```
-cargo test                                    # 47 on Windows, 53 on Linux
+cargo test                                    # 47 on Windows, 55 on Linux
 cargo clippy --all-targets                    # 0 warnings
 cargo fmt --check
 cargo check --target x86_64-unknown-linux-gnu # the cross-OS seams compile
@@ -185,8 +211,13 @@ live procfs tests need Linux, and the reverse-DNS tests need a network. The DNS-
 cache-only query; when the cache is empty (as here) that comparison is vacuous and the test prints
 `NOT EXERCISED` on stderr.
 
-Not covered by automated tests: the WebGL frontend (checked by headless Edge screenshots and by
-capturing the pinned wallpaper window with `PrintWindow` during development), and the Ctrl+C path
+The X11 occlusion rule (`hides_desktop`) has unit tests: ordinary windows, maximized windows and
+docks count; minimized, unmapped, own and desktop-type windows do not. The Linux host end to end is
+`scripts/linux-desktop-smoke.sh` (CI job `linux-desktop`), with 13 checks over X11 and Wayland.
+
+Not covered by automated tests: the WebGL frontend's look (checked by headless Edge screenshots,
+by capturing the pinned wallpaper window with `PrintWindow` during development, and on Linux by
+the smoke test's screenshots, which are checked only for not being a flat fill), and the Ctrl+C path
 in wallpaper mode (it shares the shutdown code with `--duration`, which was exercised).
 
 ## The doctor in detail

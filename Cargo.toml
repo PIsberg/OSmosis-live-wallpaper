@@ -14,14 +14,28 @@ serde_json = "1.0.157"
 # Portable telemetry fallback (Linux / macOS / Windows without the NT provider) and NIC counters.
 sysinfo = "0.40.5"
 
+[features]
+default = ["desktop"]
+# The native window (preview and wallpaper modes). Without it the binary is serve-only, which on
+# Linux builds without the WebKitGTK and GTK development packages.
+desktop = ["dep:wry", "dep:tao", "dep:gtk", "dep:x11rb"]
+
+[target.'cfg(any(windows, target_os = "linux"))'.dependencies]
+# Desktop host: WebView2 on Windows, WebKitGTK on Linux.
+wry = { version = "0.58.2", optional = true }
+
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2.191"
 png = "0.18.1"
+# The same gtk wry 0.58 builds on (gtk-layer-shell's crate needs gtk 0.18, so its C library is
+# loaded at run time instead, see host/linux/layer.rs).
+gtk = { version = "0.19.0", optional = true }
+# X11 occlusion: the window manager's client list.
+x11rb = { version = "0.14.0", optional = true }
 
 [target.'cfg(windows)'.dependencies]
-# Desktop host: a WebView2 window pinned behind the desktop icons.
-wry = "0.58.2"
-tao = "0.38.0"
+# The window and event loop of the Windows host (on Linux the host drives GTK directly).
+tao = { version = "0.38.0", optional = true }
 
 [profile.release]
 opt-level = 3

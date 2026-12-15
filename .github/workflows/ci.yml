@@ -25,6 +25,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
+      - name: WebKitGTK and GTK headers for the Linux desktop host
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
@@ -33,16 +36,38 @@ jobs:
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
 
+  linux-desktop:
+    name: desktop host (Linux, Xvfb and headless sway)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: >-
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends
+          libwebkit2gtk-4.1-dev libgtk-3-dev libgtk-layer-shell0
+          xvfb openbox x11-utils xdotool wmctrl xterm imagemagick sway grim dbus-x11 at-spi2-core
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release
+      - run: dbus-run-session -- bash scripts/linux-desktop-smoke.sh target/release/osmosis smoke-out
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: linux-desktop-smoke
+          path: smoke-out/
+
   cross-check:
-    name: cross-check (macOS seam)
+    name: cross-check (macOS seam, serve-only Linux)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin
+          components: clippy
       - uses: Swatinem/rust-cache@v2
       - run: cargo check --target aarch64-apple-darwin
+      # no GTK or WebKit packages on this runner: the serve-only build must not need them
+      - run: cargo clippy --all-targets --no-default-features -- -D warnings
 
   frontend:
     runs-on: ubuntu-latest

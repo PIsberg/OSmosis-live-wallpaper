@@ -19,8 +19,8 @@ It is also a tool:
 - **Search.** Find processes by name, path or description.
 
 It needs no admin rights and sends nothing anywhere, except reverse-DNS lookups for hostnames
-(`--no-resolve` turns those off). Windows is supported today; the code is split so that Linux and
-macOS hosts can be added.
+(`--no-resolve` turns those off). It runs on Windows and Linux (X11 and Wayland); on macOS only
+`serve` works, inside a wallpaper engine.
 
 ## Requirements
 
@@ -29,6 +29,15 @@ macOS hosts can be added.
   preinstalled on Windows 11
 - [Rust](https://rustup.rs/) with edition 2024 support; built and tested with Rust 1.100
 - A GPU and driver with WebGL2 support
+
+On Linux instead of WebView2:
+
+- WebKitGTK 4.1 and GTK 3. To build: `libwebkit2gtk-4.1-dev` and `libgtk-3-dev` (Debian and
+  Ubuntu names). `cargo build --release --no-default-features` builds a serve-only binary that
+  needs neither.
+- For wallpaper mode on Wayland: `libgtk-layer-shell0` (loaded at run time) and a compositor with
+  wlr-layer-shell (sway, Hyprland, KDE Plasma). GNOME on Wayland has none, so there OSmosis uses
+  XWayland.
 
 ## Build
 
@@ -54,6 +63,10 @@ cargo build --release --target-dir target/next
 .\target\release\osmosis.exe wallpaper       # live wallpaper behind your desktop icons
 .\target\release\osmosis.exe --provider mock # a busy synthetic machine, for a demo
 ```
+
+On Linux the binary is `target/release/osmosis` and the modes are the same. Wallpaper mode is a
+background-layer surface on Wayland and a desktop-type window on X11; Ctrl+C or `--duration`
+ends it.
 
 Stop it with **Ctrl+C** in the terminal it was started from; the wallpaper goes away and your
 normal background returns. Run wallpaper mode from its own terminal window, so Ctrl+C reaches it.
@@ -181,7 +194,7 @@ after 30 s, a spawn storm within seconds, and a leak after 2 minutes.
 ## Development
 
 ```
-cargo test                     # 47 on Windows, 53 on Linux; some read live data, two need a network
+cargo test                     # 47 on Windows, 55 on Linux; some read live data, two need a network
 cargo clippy --all-targets     # expected: 0 warnings
 cargo fmt --check
 cargo check --target x86_64-unknown-linux-gnu   # the Linux and macOS seams still compile
@@ -190,7 +203,9 @@ cargo check --target aarch64-apple-darwin
 
 The cross-target checks need `rustup target add x86_64-unknown-linux-gnu aarch64-apple-darwin`.
 CI (`.github/workflows/ci.yml`) runs fmt, clippy and the tests on Windows and Linux, the macOS
-cross-check, and `node --check` on each frontend file.
+cross-check, a serve-only Linux build without GTK, `node --check` on each frontend file, and
+`scripts/linux-desktop-smoke.sh`: preview and wallpaper on Xvfb with openbox and on a headless sway,
+with screenshots kept as a build artifact.
 
 To work on the frontend without rebuilding, serve `web/` from disk and reload the browser
 (PowerShell):
@@ -208,7 +223,7 @@ A release build embeds `web/`, so rebuild before testing preview or wallpaper mo
 | `src/engine.rs` | turns raw counters into rates, identities and events |
 | `src/diagnose.rs` | the doctor |
 | `src/server.rs`, `src/runtime.rs` | loopback server, history, and the sampling thread |
-| `src/host/` | the desktop host: pinning, occlusion, pointer |
+| `src/host/` | the desktop host: `windows/` (pinning, occlusion, pointer), `linux/` (GTK window, layer-shell, X11 occlusion) |
 | `web/` | the page: `main.js` (world, physics, UI) and `gl.js` (WebGL2 renderer) |
 
 Internals, measurements, test coverage and notes on porting to Linux and macOS are in
@@ -219,8 +234,13 @@ Internals, measurements, test coverage and notes on porting to Linux and macOS a
 - Processes and connections that live for less than a second are usually missed.
 - With several monitors, one canvas spans all of them.
 - Only the first 64 CPU cores are shown.
-- Linux and macOS run only through `serve` with a third-party wallpaper engine; there is no
-  native desktop host for them yet. See [docs/linux-plan.md](docs/linux-plan.md).
+- macOS runs only through `serve` with a third-party wallpaper engine; there is no native desktop
+  host for it yet.
+- Linux wallpaper mode is verified on a virtual X server (Xvfb with openbox) and a headless sway,
+  not yet on a real desktop. GNOME on Wayland (through XWayland) and KDE Plasma are untested. On
+  Wayland OSmosis cannot see other windows, so it never pauses for occlusion. Where a file manager
+  draws the desktop icons (Nautilus, Nemo, Caja, xfdesktop), those icons are a desktop window of
+  their own, and OSmosis may cover them. See [docs/linux-plan.md](docs/linux-plan.md).
 - On Linux, without root, other users' processes (root daemons included) show no disk rates and
   no connections: their `/proc/<pid>/io` and `/proc/<pid>/fd` are not readable.
 - Wallpaper mode is verified on Windows 11's current desktop layout. The code path for older
