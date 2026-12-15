@@ -2,8 +2,8 @@
 //!
 //! Served over HTTP (`/info/{pid}`, `/icon/{pid}`) rather than on the 1 Hz stream, because the
 //! page only needs them for cells it shows and processes it hovers. Windows: full image path,
-//! the file's version-info description, and its icon. Linux: the image path from `/proc`.
-//! Elsewhere: nothing yet.
+//! the file's version-info description, and its icon. Linux: the image path from `/proc`, and the
+//! name and icon of the matching `.desktop` entry (`procinfo/linux.rs`). Elsewhere: nothing yet.
 
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct Info {
@@ -20,16 +20,17 @@ pub struct Icon {
 #[cfg(windows)]
 pub use win::{icon, info};
 
-#[cfg(not(windows))]
-pub fn info(pid: u32) -> Option<Info> {
-    let path = std::fs::read_link(format!("/proc/{pid}/exe")).ok()?;
-    Some(Info {
-        path: path.to_string_lossy().into_owned(),
-        desc: String::new(),
-    })
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+pub use linux::{icon, info};
+
+#[cfg(not(any(windows, target_os = "linux")))]
+pub fn info(_pid: u32) -> Option<Info> {
+    None
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn icon(_path: &str) -> Option<Icon> {
     None
 }

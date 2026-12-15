@@ -136,7 +136,7 @@ check the same token (a wrong token on `/history` returns 403, checked from the 
 | `DesktopPinner` | Progman / WorkerW reparenting | Wayland: wlr-layer-shell background layer; X11: `_NET_WM_WINDOW_TYPE_DESKTOP` | window at `kCGDesktopWindowLevel` |
 | `OcclusionDetector` | window coverage grid | compositor hints, `_NET_CLIENT_LIST` geometry on X11 | `CGWindowListCopyWindowInfo` |
 | `PointerSource` | cursor polling | layer-shell surfaces receive input directly | `NSEvent.mouseLocation` |
-| `procinfo` (path, icon) | image path, version info, icon | image path from `/proc/<pid>/exe` (verified in WSL, 2026-12-15); icons from `.desktop` files not done | not done |
+| `procinfo` (path, icon) | image path, version info, icon | image path from `/proc/<pid>/exe`; name and PNG icon of the `.desktop` entry whose `Exec`, `TryExec` or `StartupWMClass` matches the executable (done; SVG-only icons give none) | not done |
 | `TelemetryProvider::dns` | DNS cache + reverse DNS | reverse DNS through `getnameinfo` (done) | not done |
 
 The webview itself (wry/tao) already supports Linux (WebKitGTK) and macOS (WKWebView). Until a
@@ -147,7 +147,7 @@ show a URL. The ordered plan for Linux, and what was verified there so far, is i
 ## Testing
 
 ```
-cargo test                                    # 47 on Windows, 49 on Linux
+cargo test                                    # 47 on Windows, 53 on Linux
 cargo clippy --all-targets                    # 0 warnings
 cargo fmt --check
 cargo check --target x86_64-unknown-linux-gnu # the cross-OS seams compile
@@ -176,7 +176,9 @@ with spaces and parentheses, kernel-thread flags, both context-switch kinds, sto
 mapped in IPv6. Live Linux tests check the provider against its own process (threads, running
 state, CPU time, parent), page faults from touching 64 MiB, a loopback connection owned on both
 ends, the cores, and the kernel-thread fold; `portable` is checked not to list threads as
-processes, which sysinfo does on Linux.
+processes, which sysinfo does on Linux. `procinfo/linux.rs` is tested on temporary directories:
+`.desktop` parsing (main group only, `env` and quoted `Exec`, hidden and non-application entries),
+user entries over system ones, window-class matching, and PNG icons in RGBA, RGB and non-square form.
 
 Some tests need the machine they run on: the live NT, TCP, DNS and icon tests need Windows, the
 live procfs tests need Linux, and the reverse-DNS tests need a network. The DNS-cache test compares the cache walk with Windows' own
