@@ -216,7 +216,7 @@ cache-only query; when the cache is empty (as here) that comparison is vacuous a
 
 The X11 occlusion rule (`hides_desktop`) has unit tests: ordinary windows, maximized windows and
 docks count; minimized, unmapped, own and desktop-type windows do not. The Linux host end to end is
-`scripts/linux-desktop-smoke.sh` (CI job `linux-desktop`), with 13 checks over X11 and Wayland.
+`scripts/linux-desktop-smoke.sh` (CI job `linux-desktop`), with 14 checks over X11 and Wayland.
 
 Not covered by automated tests: the WebGL frontend's look (checked by headless Edge screenshots,
 by capturing the pinned wallpaper window with `PrintWindow` during development, and on Linux by

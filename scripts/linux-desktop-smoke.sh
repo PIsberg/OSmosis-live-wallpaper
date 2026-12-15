@@ -5,7 +5,7 @@
 #
 #   scripts/linux-desktop-smoke.sh [binary] [out-dir]
 #
-# Needs: xvfb openbox x11-utils xdotool wmctrl xterm imagemagick sway grim libgtk-layer-shell0
+# Needs: xvfb openbox x11-utils xdotool wmctrl xterm xfonts-base imagemagick sway grim libgtk-layer-shell0
 # and a D-Bus session (run it under dbus-run-session). Exits non-zero if any check fails.
 set -u
 BIN=${1:-target/release/osmosis}
@@ -49,6 +49,8 @@ check "wallpaper: page rendered" "rendered '$OUT/x11-wallpaper.png'"
 xterm -title cover &
 XT=$!
 sleep 2
+# xterm exits at once when it has no font (xfonts-base); without it the next checks mean nothing
+check "wallpaper: covering xterm is up" "xdotool search --onlyvisible --name '^cover$' >/dev/null"
 wmctrl -r cover -b add,maximized_vert,maximized_horz
 sleep 3
 check "wallpaper: a maximized window occludes" "grep -q 'desktop visibility: occluded' '$OUT/wallpaper.log'"
