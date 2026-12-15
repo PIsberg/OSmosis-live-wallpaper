@@ -194,7 +194,7 @@ after 30 s, a spawn storm within seconds, and a leak after 2 minutes.
 ## Development
 
 ```
-cargo test                     # 47 on Windows, 55 on Linux; some read live data, two need a network
+cargo test                     # 47 on Windows, 57 on Linux; some read live data, two need a network
 cargo clippy --all-targets     # expected: 0 warnings
 cargo fmt --check
 cargo check --target x86_64-unknown-linux-gnu   # the Linux and macOS seams still compile

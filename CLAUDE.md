@@ -7,7 +7,7 @@ coverage and porting notes: docs/architecture.md.
 ## Commands
 
 - Build: `cargo build --release` (the release exe is locked while any osmosis instance runs).
-- Gates: `cargo test` (47 on Windows, 55 on Linux), `cargo clippy --all-targets` (0 warnings), `cargo fmt --check`, and
+- Gates: `cargo test` (47 on Windows, 57 on Linux), `cargo clippy --all-targets` (0 warnings), `cargo fmt --check`, and
   `cargo check --target x86_64-unknown-linux-gnu` / `--target aarch64-apple-darwin` for the seams.
 - While an osmosis instance runs, build elsewhere: `cargo build --release --target-dir target/next`.
 - Frontend syntax: `node --check web/main.js` and `node --check web/gl.js`, one file per call

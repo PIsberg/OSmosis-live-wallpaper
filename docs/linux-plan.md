@@ -11,7 +11,7 @@ binary built natively there:
 
 | Check | Result |
 |---|---|
-| `cargo test` | 53 unit + 2 end-to-end with the desktop host, 51 + 2 serve-only (the Windows-only tests are not compiled) |
+| `cargo test` | 55 unit + 2 end-to-end with the desktop host, 51 + 2 serve-only (the Windows-only tests are not compiled) |
 | `osmosis serve` | page, `main.js`, `/history` answer 200; wrong token 403; cross-origin WebSocket 403 (`tests/serve.rs`, also in CI) |
 | WebSocket | 101 upgrade; hello, per-core CPU and memory frames, process rows that include the server itself |
 | `/info/<pid>` | correct path from `/proc/<pid>/exe` |

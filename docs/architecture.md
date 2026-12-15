@@ -118,6 +118,9 @@ a `gtk::Window` holds a `gtk::Box` that wry's `build_gtk` fills with a WebKitGTK
   on Windows. Wayland gives clients no window list, so there it always reports visible.
 - **Pointer**: these surfaces receive input themselves, so the page's own mouse events work and
   no PointerSource is needed.
+- **Webview profile**: `$XDG_RUNTIME_DIR/osmosis-webkit/<pid>` (else `$XDG_CACHE_HOME`, else
+  `~/.cache`), created 0700 and removed on exit. Never the shared `/tmp`: a predictable path there
+  can be pre-created or symlinked by another local user, and the cache holds this machine's data.
 
 Verified with `scripts/linux-desktop-smoke.sh` in Docker (Debian trixie, WebKitGTK 4.1) and in CI:
 on Xvfb with openbox, preview opens and exits on `--duration`; the wallpaper window is
@@ -173,7 +176,7 @@ any wallpaper engine that can show a URL. The ordered plan for Linux, and what w
 ## Testing
 
 ```
-cargo test                                    # 47 on Windows, 55 on Linux
+cargo test                                    # 47 on Windows, 57 on Linux
 cargo clippy --all-targets                    # 0 warnings
 cargo fmt --check
 cargo check --target x86_64-unknown-linux-gnu # the cross-OS seams compile
