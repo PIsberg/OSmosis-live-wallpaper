@@ -16,7 +16,7 @@ coverage and porting notes: docs/architecture.md.
 - Sampler cost: `target/release/osmosis bench [--provider portable]` (default provider: `nt` on
   Windows, `procfs` on Linux).
 - Linux desktop host: needs `libwebkit2gtk-4.1-dev libgtk-3-dev`. WSL here has neither and no sudo,
-  so build and test it in Docker (Debian trixie + those packages + xvfb openbox xdotool wmctrl xterm
+  so build and test it in Docker (Debian trixie + those packages + xvfb openbox x11-apps xdotool wmctrl
   imagemagick sway grim libgtk-layer-shell0), running
   `dbus-run-session -- bash scripts/linux-desktop-smoke.sh target/release/osmosis <out>`.
 - Frontend without rebuilds: `OSMOSIS_WEB_DIR=web target/release/osmosis serve --provider mock --token <16+ chars>`,

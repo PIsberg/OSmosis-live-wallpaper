@@ -5,7 +5,7 @@
 #
 #   scripts/linux-desktop-smoke.sh [binary] [out-dir]
 #
-# Needs: xvfb openbox x11-utils xdotool wmctrl xterm xfonts-base imagemagick sway grim libgtk-layer-shell0
+# Needs: xvfb openbox x11-utils x11-apps xdotool wmctrl imagemagick sway grim libgtk-layer-shell0
 # and a D-Bus session (run it under dbus-run-session). Exits non-zero if any check fails.
 set -u
 BIN=${1:-target/release/osmosis}
@@ -46,12 +46,12 @@ check "wallpaper: window type is DESKTOP" "xprop -id '$WID' _NET_WM_WINDOW_TYPE 
 check "wallpaper: covers the screen" "xwininfo -id '$WID' | grep -q 'Width: 1600' && xwininfo -id '$WID' | grep -q 'Height: 900'"
 import -window root "$OUT/x11-wallpaper.png"
 check "wallpaper: page rendered" "rendered '$OUT/x11-wallpaper.png'"
-xterm -title cover &
+# xeyes, not xterm: it needs no fonts (on the CI runner xterm never showed a window)
+xeyes &
 XT=$!
 sleep 2
-# xterm exits at once when it has no font (xfonts-base); without it the next checks mean nothing
-check "wallpaper: covering xterm is up" "xdotool search --onlyvisible --name '^cover$' >/dev/null"
-wmctrl -r cover -b add,maximized_vert,maximized_horz
+check "wallpaper: covering window is up" "xdotool search --onlyvisible --name '^xeyes$' >/dev/null"
+wmctrl -r xeyes -b add,maximized_vert,maximized_horz
 sleep 3
 check "wallpaper: a maximized window occludes" "grep -q 'desktop visibility: occluded' '$OUT/wallpaper.log'"
 kill $XT
