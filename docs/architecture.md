@@ -126,7 +126,7 @@ show a URL. The ordered plan for Linux, and what was verified there so far, is i
 ## Testing
 
 ```
-cargo test                                    # 44 tests
+cargo test                                    # 46 on Windows, 30 on Linux
 cargo clippy --all-targets                    # 0 warnings
 cargo fmt --check
 cargo check --target x86_64-unknown-linux-gnu # the cross-OS seams compile
@@ -145,6 +145,9 @@ per rule, each checking both when it fires and that its look-alike does not (a s
 the organisation-domain rule, that private addresses are never looked up, and a live PTR lookup of
 8.8.8.8. Live tests read this test binary's own image path and Notepad's description and icon.
 The history ring is tested for its 10-minute window, its byte cap and its range queries.
+`tests/serve.rs` runs the real binary in `serve` mode with the OS's default provider: the page and
+assets answer, a wrong token and a foreign Origin get 403, and the WebSocket sends a hello, ticks
+and a process table that lists the server's own pid.
 
 Some tests need the machine they run on: the live NT, TCP, DNS and icon tests need Windows, and
 the reverse-DNS test needs a network. The DNS-cache test compares the cache walk with Windows' own

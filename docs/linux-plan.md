@@ -36,12 +36,14 @@ browser or WebKitGTK, Hidamari, aarch64, and anything on macOS.
 
 Each step lands on its own with tests, so Linux never regresses while the next one is built.
 
-### 1. Linux in CI
+### 1. Linux in CI (done)
 
-A GitHub Actions workflow with an `ubuntu-latest` job (`cargo test`, `cargo clippy --all-targets`,
-`cargo fmt --check`) next to a `windows-latest` job, plus a smoke job that starts
-`osmosis serve --duration 10` and asserts the endpoint and WebSocket results in the table above.
-Done when both jobs are required checks and the smoke job fails if `serve` stops answering.
+`.github/workflows/ci.yml` runs fmt, clippy with `-D warnings` and `cargo test` on
+`windows-latest` and `ubuntu-latest`, the macOS cross-check and `node --check` per frontend file.
+The smoke test is `tests/serve.rs`, part of `cargo test` on both OSes: it starts the real binary
+with the default provider and checks the endpoints, the 403s and the WebSocket stream. Breaking the
+Origin check turns it red (checked once by hand). Making the jobs required checks is a repository
+setting.
 
 ### 2. Native `procfs` provider
 

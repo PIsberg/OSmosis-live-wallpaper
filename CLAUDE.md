@@ -7,10 +7,11 @@ coverage and porting notes: docs/architecture.md.
 ## Commands
 
 - Build: `cargo build --release` (the release exe is locked while any osmosis instance runs).
-- Gates: `cargo test` (44), `cargo clippy --all-targets` (0 warnings), `cargo fmt --check`, and
+- Gates: `cargo test` (46 on Windows, 30 on Linux), `cargo clippy --all-targets` (0 warnings), `cargo fmt --check`, and
   `cargo check --target x86_64-unknown-linux-gnu` / `--target aarch64-apple-darwin` for the seams.
 - While an osmosis instance runs, build elsewhere: `cargo build --release --target-dir target/next`.
-- Frontend syntax: `node --check web/main.js web/gl.js`. Doctor demo: `--provider mock`
+- Frontend syntax: `node --check web/main.js` and `node --check web/gl.js`, one file per call
+  (with two files it checks only the first). CI: `.github/workflows/ci.yml`. Doctor demo: `--provider mock`
   (hog at 30 s, spawn storm at 6 s and every 90 s, leak at 120 s).
 - Sampler cost: `target/release/osmosis bench [--provider portable]`.
 - Frontend without rebuilds: `OSMOSIS_WEB_DIR=web target/release/osmosis serve --provider mock --token <16+ chars>`,
