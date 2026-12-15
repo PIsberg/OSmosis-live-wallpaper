@@ -106,7 +106,8 @@ impl TelemetryProvider for PortableProvider {
         let mut out = Vec::new();
         for (pid, p) in self.sys.processes() {
             let pid = pid.as_u32();
-            if pid == 0 {
+            // On Linux sysinfo also lists every thread (a task) as a process.
+            if pid == 0 || p.thread_kind().is_some() {
                 continue;
             }
             let key = (pid, p.start_time());
@@ -137,5 +138,34 @@ impl TelemetryProvider for PortableProvider {
 
     fn conns(&mut self) -> Vec<ConnRaw> {
         Vec::new()
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+    use std::sync::mpsc;
+
+    /// sysinfo lists every Linux thread as a process of its own; measured under load before the
+    /// fix: 1310 "processes" for 310 real ones.
+    #[test]
+    fn threads_are_not_listed_as_processes() {
+        let (tid_tx, tid_rx) = mpsc::channel();
+        let (done_tx, done_rx) = mpsc::channel::<()>();
+        let h = std::thread::spawn(move || {
+            // SAFETY: gettid has no preconditions.
+            tid_tx.send(unsafe { libc::gettid() } as u32).unwrap();
+            let _ = done_rx.recv();
+        });
+        let tid = tid_rx.recv().unwrap();
+        let pids: Vec<u32> = PortableProvider::new()
+            .procs()
+            .iter()
+            .map(|r| r.pid)
+            .collect();
+        drop(done_tx);
+        h.join().unwrap();
+        assert!(pids.contains(&std::process::id()));
+        assert!(!pids.contains(&tid), "thread {tid} is listed as a process");
     }
 }

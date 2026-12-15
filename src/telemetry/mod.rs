@@ -6,8 +6,12 @@
 use crate::model::{Caps, ConnRaw, FastRaw, ProcRaw};
 use std::net::IpAddr;
 
+#[cfg(target_os = "linux")]
+pub mod linux;
 pub mod mock;
 pub mod portable;
+#[cfg(any(windows, target_os = "linux"))]
+pub mod resolve;
 #[cfg(windows)]
 pub mod windows;
 
@@ -26,20 +30,28 @@ pub trait TelemetryProvider: Send {
     }
 }
 
-/// The best provider for this OS: `nt` on Windows, `portable` elsewhere.
+/// The best provider for this OS: `nt` on Windows, `procfs` on Linux, `portable` elsewhere.
 pub fn default_name() -> &'static str {
-    if cfg!(windows) { "nt" } else { "portable" }
+    if cfg!(windows) {
+        "nt"
+    } else if cfg!(target_os = "linux") {
+        "procfs"
+    } else {
+        "portable"
+    }
 }
 
 /// `resolve`: allow reverse-DNS queries for remote addresses (providers that support it).
 pub fn create(name: &str, resolve: bool) -> Result<Box<dyn TelemetryProvider>, String> {
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "linux")))]
     let _ = resolve;
     match name {
         "mock" => Ok(Box::new(mock::MockProvider::new(0x05_05_05))),
         "portable" | "sysinfo" => Ok(Box::new(portable::PortableProvider::new())),
         #[cfg(windows)]
         "nt" => Ok(Box::new(windows::NtProvider::new(resolve))),
+        #[cfg(target_os = "linux")]
+        "procfs" => Ok(Box::new(linux::ProcfsProvider::new(resolve))),
         other => Err(format!(
             "unknown or unsupported provider '{other}' on this OS (try: {}, portable, mock)",
             default_name()

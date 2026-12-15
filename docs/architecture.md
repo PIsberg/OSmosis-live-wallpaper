@@ -57,6 +57,27 @@ an idle machine. The portable provider costs 19.0 ms/s
 on the same machine. The struct layouts are not in the public SDK; they follow phnt and are pinned
 by offset tests plus a live test that reads this process's own row.
 
+## Linux telemetry, without root
+
+The `procfs` provider (`src/telemetry/linux/`), the default on Linux:
+
+| Signal | Source |
+|---|---|
+| processes, page and hard faults, CPU time, resident set | `/proc/<pid>/stat` (minflt + majflt, majflt, utime + stime, rss) |
+| threads, running threads, context switches | every thread's `/proc/<pid>/task/<tid>/status` (`State`, voluntary + nonvoluntary switches); the leader's `RssAnon` + `VmSwap` stand in for private bytes |
+| IO bytes | `/proc/<pid>/io` `read_bytes` / `write_bytes` (storage only; `rchar` would count pipes and sockets) |
+| kernel threads | folded into one "kernel" process at pid 2 (`PF_KTHREAD` in the stat flags), as Windows has one System process |
+| per-core load, memory, commit | `/proc/stat` `cpuN` lines (iowait counts as idle), `/proc/meminfo` (`MemAvailable`, `Committed_AS`, `CommitLimit`) |
+| NIC throughput | `/proc/net/dev`, loopback excluded |
+| TCP connections with owning PID | ESTABLISHED rows of `/proc/net/tcp` and `tcp6`, owners from the `socket:[inode]` links in `/proc/<pid>/fd`; the fd walk runs only for inodes not seen before and stops when all are found |
+| hostnames | reverse DNS with `getnameinfo` on the shared background thread (`resolve.rs`); Linux has no DNS cache readable without a query |
+
+Measured in WSL2 Ubuntu 22.04 (16 cores) under synthetic load, 310 processes, 1313 threads and 200
+loopback connection pairs: **17.8 ms/s** (procs 15.5 ms, conns 1.7 ms, fast 0.14 ms), all 400
+connection ends attributed. `portable` cost 19.6 ms/s on the same load. The per-thread status reads
+dominate; they are what gives running threads and context switches. Without root, other users'
+`io` and `fd` entries are unreadable, so those processes show no disk rate and no connections.
+
 ## Desktop host (Windows)
 
 - **Raised desktop** (Windows 11 24H2 and later, verified on build 26300): `Progman` carries
@@ -111,12 +132,12 @@ check the same token (a wrong token on `/history` returns 403, checked from the 
 
 | Layer | Windows (done) | Linux | macOS |
 |---|---|---|---|
-| `TelemetryProvider` | `nt` | `portable` today; native: procfs for threads and context switches, `/proc/net/tcp` with inode to PID mapping, eBPF (aya) for scheduler and fault events | `portable` today; native: libproc, `proc_pidinfo` |
+| `TelemetryProvider` | `nt` | `procfs` (done); eBPF (aya) would add scheduler and fault events | `portable` today; native: libproc, `proc_pidinfo` |
 | `DesktopPinner` | Progman / WorkerW reparenting | Wayland: wlr-layer-shell background layer; X11: `_NET_WM_WINDOW_TYPE_DESKTOP` | window at `kCGDesktopWindowLevel` |
 | `OcclusionDetector` | window coverage grid | compositor hints, `_NET_CLIENT_LIST` geometry on X11 | `CGWindowListCopyWindowInfo` |
 | `PointerSource` | cursor polling | layer-shell surfaces receive input directly | `NSEvent.mouseLocation` |
 | `procinfo` (path, icon) | image path, version info, icon | image path from `/proc/<pid>/exe` (verified in WSL, 2026-12-15); icons from `.desktop` files not done | not done |
-| `TelemetryProvider::dns` | DNS cache + reverse DNS | not done (`getnameinfo` would do) | not done |
+| `TelemetryProvider::dns` | DNS cache + reverse DNS | reverse DNS through `getnameinfo` (done) | not done |
 
 The webview itself (wry/tao) already supports Linux (WebKitGTK) and macOS (WKWebView). Until a
 native host exists, `osmosis serve` on Linux or macOS works with any wallpaper engine that can
@@ -126,7 +147,7 @@ show a URL. The ordered plan for Linux, and what was verified there so far, is i
 ## Testing
 
 ```
-cargo test                                    # 46 on Windows, 30 on Linux
+cargo test                                    # 47 on Windows, 49 on Linux
 cargo clippy --all-targets                    # 0 warnings
 cargo fmt --check
 cargo check --target x86_64-unknown-linux-gnu # the cross-OS seams compile
@@ -149,8 +170,16 @@ The history ring is tested for its 10-minute window, its byte cap and its range 
 assets answer, a wrong token and a foreign Origin get 403, and the WebSocket sends a hello, ticks
 and a process table that lists the server's own pid.
 
-Some tests need the machine they run on: the live NT, TCP, DNS and icon tests need Windows, and
-the reverse-DNS test needs a network. The DNS-cache test compares the cache walk with Windows' own
+The Linux parsers (`src/telemetry/linux/parse.rs`) are tested on captured file text: a command name
+with spaces and parentheses, kernel-thread flags, both context-switch kinds, storage IO versus
+`rchar`, iowait as idle, loopback excluded from NIC totals, ESTABLISHED-only TCP rows with IPv4
+mapped in IPv6. Live Linux tests check the provider against its own process (threads, running
+state, CPU time, parent), page faults from touching 64 MiB, a loopback connection owned on both
+ends, the cores, and the kernel-thread fold; `portable` is checked not to list threads as
+processes, which sysinfo does on Linux.
+
+Some tests need the machine they run on: the live NT, TCP, DNS and icon tests need Windows, the
+live procfs tests need Linux, and the reverse-DNS tests need a network. The DNS-cache test compares the cache walk with Windows' own
 cache-only query; when the cache is empty (as here) that comparison is vacuous and the test prints
 `NOT EXERCISED` on stderr.
 
