@@ -1,0 +1,69 @@
+Building an interactive desktop background that visualizes live OS internals breaks down into three decoupled layers: **a telemetry daemon** (to read kernel/hardware state), **a rendering engine** (to turn that state into a live simulation), and **a desktop-layer hook** (to pin the window behind your desktop icons).
+
+### Choosing Your Stack
+
+| Approach | Best For | Pros | Cons |
+| --- | --- | --- | --- |
+| **Web Frontend + Local Daemon (via Lively Wallpaper)** | Fastest path to rich 2D/3D visuals (Canvas, WebGL, PixiJS, Three.js) | Lively handles Windows `WorkerW`, multi-monitor DPI, and auto-pausing during fullscreen apps | Requires running a tiny local WebSocket server for deep OS metrics |
+| **Tauri (Rust) or Electron** | Standalone, distributable app with native OS access | Direct access to system APIs and low-overhead IPC; Tauri keeps RAM footprint small | You have to implement and maintain the OS-specific wallpaper-pinning code yourself |
+| **Game Engine (Godot / Bevy)** | "Living machine" or 3D/physics simulations (packets, particles, shaders) | Built-in physics, shaders, and particle systems; easy to make interactive | Heavier idle GPU usage unless you aggressively cap FPS and pause on focus loss |
+| **Rainmeter (Win) / Conky (Linux)** | Lightweight, text/graph-heavy HUDs | Minimal resource usage, huge existing plugin ecosystems | Not suited for complex physics simulations or interactive node graphs |
+
+---
+
+### Layer 1: Telemetry (Going Beyond CPU & RAM)
+
+Standard polling libraries (`sysinfo` in Rust, `gopsutil` in Go, `systeminformation` in Node) give you CPU/RAM percentages, but to *simulate how the OS is working*, you need event-level telemetry:
+
+* **Windows:** Use **PDH (Performance Data Helper)** for counters and **ETW (Event Tracing for Windows)** for real-time kernel events—context switches, thread scheduling, disk I/O packets, page faults, and TCP/UDP traffic.
+* **Linux:** Read `/proc` and `/sys` for snapshots, and use **eBPF** (e.g., `aya` in Rust or `cilium/ebpf` in Go) to trace syscalls, scheduler runqueues, and page cache hits/misses with near-zero overhead.
+
+**Mapping OS internals to visual metaphors:**
+
+* **CPU Scheduler:** Render each core as a processing node; spawn particles/pulses for active threads and flash on context switches.
+* **Memory / Virtual Memory:** Render a grid of memory blocks colored by top processes; animate "paging" transfers between RAM and Disk when hard page faults spike.
+* **I/O & Network:** Draw directional data streams whose thickness and speed scale with read/write throughput and active socket connections.
+* **Process Tree:** A live force-directed graph where spawning a child process buds a new node off its parent.
+
+Push these metrics from your daemon to your renderer over a local WebSocket or IPC channel, batching high-frequency kernel events into 100–250 ms ticks so you don't flood the UI thread.
+
+---
+
+### Layer 2: Pinning the App to the Desktop
+
+Making a window sit *behind* desktop icons is OS-specific:
+
+* **Windows (The `WorkerW` method):**
+1. Find the `Progman` window handle via Win32 `FindWindow`.
+2. Send the undocumented `0x052C` message to `Progman`, which forces Explorer to spawn a `WorkerW` window behind the desktop icons (`SHELLDLL_DefView`).
+3. Call `SetParent(yourAppHwnd, workerWHwnd)` to embed your borderless, fullscreen window inside it.
+
+
+* *Shortcut:* Skip writing Win32 hook code by hosting an HTML5/WebGL app inside **Lively Wallpaper** (open-source), which handles `WorkerW`, sleep/wake recovery, and Explorer restarts automatically.
+
+
+* **Linux:**
+* **Wayland:** Use the `wlr-layer-shell` protocol and set your surface to the `background` layer.
+* **X11:** Set the window property `_NET_WM_WINDOW_TYPE` to `_NET_WM_WINDOW_TYPE_DESKTOP`.
+
+
+
+**Handling interactivity:** Desktop icons sit *above* your wallpaper layer, so Windows/Linux will normally intercept mouse clicks. To make the background interactive, either register a low-level global mouse hook (e.g., `SetWindowsHookEx` with `WH_MOUSE_LL` on Windows) to forward cursor coordinates and clicks when the desktop is focused, or use Lively Wallpaper's built-in mouse-forwarding API.
+
+---
+
+### Layer 3: Performance Guardrails
+
+A system monitor that eats 15% CPU defeats its own purpose. Build these constraints in from day one:
+
+* **Cap the frame rate:** Lock the renderer to 20–30 FPS (or drop to 10 FPS when idle).
+* **Pause when occluded:** Detect when a maximized or fullscreen window (browser, IDE, game) covers the monitor and immediately suspend both rendering and high-frequency telemetry polling.
+* **Decouple sampling from rendering:** Sample heavy metrics (process lists, disk stats) every 1–2 seconds and interpolate smoothly in the animation loop rather than querying the OS every frame.
+
+---
+
+### Fastest Path to a Working Prototype
+
+1. **Build the telemetry daemon:** Write a small Rust (`sysinfo` + `tokio-tungstenite`) or Go (`gopsutil` + `gorilla/websocket`) service that streams JSON snapshots of CPU per-core load, memory allocation, disk I/O, and top processes to `ws://localhost:8765`.
+2. **Build the visual simulation:** Create a single-page HTML5 Canvas or PixiJS app that connects to `ws://localhost:8765` and renders your OS metaphor (e.g., core nodes, memory grid, I/O streams).
+3. **Mount it as a wallpaper:** Load the local `index.html` into **Lively Wallpaper** to test desktop performance, mouse interactivity, and fullscreen auto-pausing before deciding if you want to wrap it into a standalone Tauri/native app.

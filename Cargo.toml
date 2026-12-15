@@ -1,0 +1,25 @@
+[package]
+name = "osmosis"
+version = "0.1.0"
+edition = "2024"
+description = "Your OS as a living cell culture under a dark-field microscope: live kernel telemetry rendered as an interactive desktop wallpaper."
+publish = false
+
+[dependencies]
+# Versions are the newest stable on crates.io as of 2026-12-14.
+tokio = { version = "1.54.2", features = ["rt-multi-thread", "net", "sync", "macros", "time"] }
+axum = { version = "0.8.9", features = ["ws"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+# Portable telemetry fallback (Linux / macOS / Windows without the NT provider) and NIC counters.
+sysinfo = "0.40.5"
+
+[target.'cfg(windows)'.dependencies]
+# Desktop host: a WebView2 window pinned behind the desktop icons.
+wry = "0.58.2"
+tao = "0.38.0"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
