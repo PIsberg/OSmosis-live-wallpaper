@@ -7,7 +7,7 @@ coverage and porting notes: docs/architecture.md.
 ## Commands
 
 - Build: `cargo build --release` (the release exe is locked while any osmosis instance runs).
-- Gates: `cargo test` (47 on Windows, 53 on Linux), `cargo clippy --all-targets` (0 warnings), `cargo fmt --check`, and
+- Gates: `cargo test` (47 on Windows, 57 on Linux), `cargo clippy --all-targets` (0 warnings), `cargo fmt --check`, and
   `cargo check --target x86_64-unknown-linux-gnu` / `--target aarch64-apple-darwin` for the seams.
 - While an osmosis instance runs, build elsewhere: `cargo build --release --target-dir target/next`.
 - Frontend syntax: `node --check web/main.js` and `node --check web/gl.js`, one file per call
@@ -15,6 +15,10 @@ coverage and porting notes: docs/architecture.md.
   (hog at 30 s, spawn storm at 6 s and every 90 s, leak at 120 s).
 - Sampler cost: `target/release/osmosis bench [--provider portable]` (default provider: `nt` on
   Windows, `procfs` on Linux).
+- Linux desktop host: needs `libwebkit2gtk-4.1-dev libgtk-3-dev`. WSL here has neither and no sudo,
+  so build and test it in Docker (Debian trixie + those packages + xvfb openbox x11-apps xdotool wmctrl
+  imagemagick sway grim libgtk-layer-shell0), running
+  `dbus-run-session -- bash scripts/linux-desktop-smoke.sh target/release/osmosis <out>`.
 - Frontend without rebuilds: `OSMOSIS_WEB_DIR=web target/release/osmosis serve --provider mock --token <16+ chars>`,
   then open the printed URL. Release builds embed `web/` via `include_str!`, so rebuild before
   testing preview or wallpaper mode.
@@ -25,6 +29,8 @@ coverage and porting notes: docs/architecture.md.
   pure and fixture-tested), `portable.rs` (sysinfo), `mock.rs`, `resolve.rs` (reverse DNS, shared).
   Providers return cumulative counters only; all diffing lives in `src/engine.rs` and is unit-tested.
 - `src/host/`: `DesktopPinner`, `OcclusionDetector`, `PointerSource` traits; `windows/` implements them.
+  `linux/`: GTK window + wry `build_gtk`, layer-shell via dlopen (`layer.rs`), X11 occlusion (`occlusion.rs`).
+  The host is behind the default `desktop` feature; `--no-default-features` is serve-only.
 - `src/server.rs`: hub, token and Origin check, embedded assets, 10-minute history ring, the
   `/history`, `/info/{pid}`, `/icon/{pid}` endpoints. `src/runtime.rs`: the sampler thread.
 - `src/diagnose.rs`: the doctor (leak, hog, thrash, spawner, chatty), pure and unit-tested.
@@ -54,3 +60,11 @@ coverage and porting notes: docs/architecture.md.
   would resolve unrelated real processes.
 - The auto-mode checker refuses scripts containing `\uXXXX` escapes; write the literal character
   (see `SYM` in main.js) or `chr()` in Python.
+- `gtk-layer-shell` (crate) needs gtk 0.18; wry 0.58 uses gtk 0.19. Hence the dlopen in
+  `host/linux/layer.rs`. glib 0.22 has no `unix_signal_add_local`; the Linux host uses a libc
+  handler that sets an atomic, like the Windows one.
+- GTK creates a hidden 10x10 client-leader window with the same title; `xdotool search` needs
+  `--onlyvisible` to find the real one.
+- In a script that starts Xvfb or sway in the background, `wait` only on the osmosis pid: a bare
+  `wait` waits for the display server forever.
+- Reverse DNS of 8.8.8.8 fails inside Docker (its embedded resolver); it passes in WSL and CI.

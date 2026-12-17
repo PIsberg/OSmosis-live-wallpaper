@@ -11,22 +11,22 @@ binary built natively there:
 
 | Check | Result |
 |---|---|
-| `cargo test` | 51 unit + 2 end-to-end, all pass (the Windows-only tests are not compiled) |
+| `cargo test` | 55 unit + 2 end-to-end with the desktop host, 51 + 2 serve-only (the Windows-only tests are not compiled) |
 | `osmosis serve` | page, `main.js`, `/history` answer 200; wrong token 403; cross-origin WebSocket 403 (`tests/serve.rs`, also in CI) |
 | WebSocket | 101 upgrade; hello, per-core CPU and memory frames, process rows that include the server itself |
 | `/info/<pid>` | correct path from `/proc/<pid>/exe` |
 | `/info/<pid>`, `/icon/<pid>` for htop | `{"path":"/usr/bin/htop","desc":"Htop"}`, a 128 px icon from `/usr/share/pixmaps/htop.png` |
 | `osmosis bench` | `procfs` 17.8 ms/s with 310 processes, 1313 threads and 400 connection ends, all attributed; `portable` 19.6 ms/s on the same load |
 | Page | rendered by headless Edge on Windows against the WSL server |
-| `preview`, `wallpaper` | exit 1, "no native desktop host on this OS yet" (by design) |
+| `preview`, `wallpaper` | in Docker (Debian trixie, WebKitGTK 4.1): preview and X11 wallpaper on Xvfb + openbox, Wayland wallpaper on headless sway, 13 of 13 smoke checks, WebGL scene in every screenshot |
 
 Remaining gaps:
 
-- no native window: `preview` and `wallpaper` (steps 4 and 5);
 - without root, other users' processes show no disk rate and no connections.
 
-Not tested yet: a real Linux desktop (WSL has about 11 processes and no desktop session), a Linux
-browser or WebKitGTK, Hidamari, aarch64, and anything on macOS.
+Not tested yet: a real Linux desktop with a GPU (all of the above ran on virtual displays with
+software rendering), GNOME on Wayland through XWayland, KDE Plasma, Hidamari, aarch64, and anything
+on macOS.
 
 ## Steps, in order
 
@@ -60,25 +60,24 @@ Found on the way: sysinfo lists every Linux thread as a process, so `portable` s
 Windows (`src/telemetry/resolve.rs`): public addresses only, each asked once, organisation domain
 kept, off with `--no-resolve`. Tested live against 8.8.8.8 and a TEST-NET address with no name.
 
-### 4. `preview` mode through WebKitGTK
+### 4. `preview` mode through WebKitGTK (done)
 
-Enable `wry` and `tao` for Linux (today they are Windows-only in `Cargo.toml`) so `preview` opens
-a normal window. Needs `libwebkit2gtk-4.1-dev` at build time; list it in the README. Done when
-`osmosis preview --duration 10` runs and exits cleanly on a real desktop.
+GTK and wry are driven directly on Linux (`src/host/linux/`), behind the default `desktop`
+feature; `--no-default-features` builds a serve-only binary without the GTK and WebKit packages.
+Verified on Xvfb with openbox: the window opens, the page renders, `--duration` exits with 0.
 
-### 5. Wallpaper host
+### 5. Wallpaper host (done, verified on virtual sessions)
 
-Behind the existing `DesktopPinner`, `OcclusionDetector` and `PointerSource` traits:
+- Wayland: wlr-layer-shell background surface through libgtk-layer-shell, opened at run time.
+  Verified on a headless sway.
+- X11: `_NET_WM_WINDOW_TYPE_DESKTOP` window over all monitors; occlusion from
+  `_NET_CLIENT_LIST_STACKING` with the shared coverage grid. Verified on Xvfb with openbox: the
+  window type and size, `occluded` under a maximized xterm, `visible` after it closes.
+- GNOME on Wayland: Mutter has no layer-shell, so GDK is limited to X11 and the X11 path runs
+  through XWayland. Not verified on GNOME.
+- No PointerSource: the surfaces receive input themselves.
 
-- X11: a window of type `_NET_WM_WINDOW_TYPE_DESKTOP`; occlusion from `_NET_CLIENT_LIST`
-  geometry, reusing the coverage grid in `src/host/mod.rs`; pointer from `XQueryPointer`.
-- Wayland on wlroots compositors and KDE Plasma: the wlr-layer-shell background layer, which
-  receives input directly.
-- GNOME on Wayland: to check whether Mutter offers any background-layer protocol. If not, GNOME
-  stays on `serve` plus Hidamari, and the README says so.
-
-Done when wallpaper mode is verified on at least one X11 session and one Wayland compositor, with
-the same `--duration` cleanup guarantees as on Windows.
+`scripts/linux-desktop-smoke.sh` runs all of this in CI (job `linux-desktop`) and keeps screenshots.
 
 ### 6. Process icons and descriptions (done)
 
@@ -88,7 +87,7 @@ flatpak and snap export directories (user entries first), and its icon as PNG fr
 theme or `/usr/share/pixmaps`. SVG-only icons give none; a rasterizer is a large dependency for
 a 48-pixel badge. Verified live in WSL with htop: name "Htop", 128 px icon.
 
-### 7. Real-desktop verification
+### 7. Real-desktop verification (open)
 
 Run the full checklist above on Ubuntu 24.04 GNOME (Wayland), KDE Plasma (Wayland) and one X11
 session, including `serve` inside Hidamari, then move Linux from "known limits" to "supported" in
