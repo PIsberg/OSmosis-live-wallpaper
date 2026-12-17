@@ -17,13 +17,14 @@ mod nt;
 
 use crate::model::*;
 use crate::telemetry::TelemetryProvider;
+use crate::telemetry::resolve::Resolver;
 
 pub struct NtProvider {
     buf: Vec<u8>,
     networks: Option<sysinfo::Networks>,
     net_at: Option<std::time::Instant>,
     net: (Option<u64>, Option<u64>),
-    resolver: Option<dns::Resolver>,
+    resolver: Option<Resolver>,
 }
 
 impl NtProvider {
@@ -33,7 +34,7 @@ impl NtProvider {
             networks: sysinfo::Networks::new_with_refreshed_list().ok(),
             net_at: None,
             net: (None, None),
-            resolver: resolve.then(dns::Resolver::new),
+            resolver: resolve.then(|| Resolver::new(dns::reverse)),
         }
     }
 }

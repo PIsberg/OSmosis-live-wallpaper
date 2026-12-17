@@ -7,20 +7,22 @@ coverage and porting notes: docs/architecture.md.
 ## Commands
 
 - Build: `cargo build --release` (the release exe is locked while any osmosis instance runs).
-- Gates: `cargo test` (46 on Windows, 30 on Linux), `cargo clippy --all-targets` (0 warnings), `cargo fmt --check`, and
+- Gates: `cargo test` (47 on Windows, 49 on Linux), `cargo clippy --all-targets` (0 warnings), `cargo fmt --check`, and
   `cargo check --target x86_64-unknown-linux-gnu` / `--target aarch64-apple-darwin` for the seams.
 - While an osmosis instance runs, build elsewhere: `cargo build --release --target-dir target/next`.
 - Frontend syntax: `node --check web/main.js` and `node --check web/gl.js`, one file per call
   (with two files it checks only the first). CI: `.github/workflows/ci.yml`. Doctor demo: `--provider mock`
   (hog at 30 s, spawn storm at 6 s and every 90 s, leak at 120 s).
-- Sampler cost: `target/release/osmosis bench [--provider portable]`.
+- Sampler cost: `target/release/osmosis bench [--provider portable]` (default provider: `nt` on
+  Windows, `procfs` on Linux).
 - Frontend without rebuilds: `OSMOSIS_WEB_DIR=web target/release/osmosis serve --provider mock --token <16+ chars>`,
   then open the printed URL. Release builds embed `web/` via `include_str!`, so rebuild before
   testing preview or wallpaper mode.
 
 ## Layout
 
-- `src/telemetry/`: `TelemetryProvider` trait; `windows/` (NT + TCP), `portable.rs` (sysinfo), `mock.rs`.
+- `src/telemetry/`: `TelemetryProvider` trait; `windows/` (NT + TCP), `linux/` (procfs; `parse.rs` is
+  pure and fixture-tested), `portable.rs` (sysinfo), `mock.rs`, `resolve.rs` (reverse DNS, shared).
   Providers return cumulative counters only; all diffing lives in `src/engine.rs` and is unit-tested.
 - `src/host/`: `DesktopPinner`, `OcclusionDetector`, `PointerSource` traits; `windows/` implements them.
 - `src/server.rs`: hub, token and Origin check, embedded assets, 10-minute history ring, the

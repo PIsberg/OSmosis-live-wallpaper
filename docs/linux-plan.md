@@ -11,23 +11,20 @@ binary built natively there:
 
 | Check | Result |
 |---|---|
-| `cargo test` | 28 of 28 pass (the other 16 of the 44 are Windows-only and not compiled) |
-| `cargo build --release` | builds, 30 s |
-| `osmosis serve` | page, `main.js`, `/history` answer 200; wrong token 403; cross-origin WebSocket 403 |
-| WebSocket | 101 upgrade; hello, per-core CPU and memory frames, process rows |
+| `cargo test` | 47 unit + 2 end-to-end, all pass (the Windows-only tests are not compiled) |
+| `osmosis serve` | page, `main.js`, `/history` answer 200; wrong token 403; cross-origin WebSocket 403 (`tests/serve.rs`, also in CI) |
+| WebSocket | 101 upgrade; hello, per-core CPU and memory frames, process rows that include the server itself |
 | `/info/<pid>` | correct path from `/proc/<pid>/exe` |
 | `/icon/<pid>` | 204 (not implemented) |
-| `osmosis bench` | `portable` costs 0.8 ms/s |
-| Page | rendered by headless Edge on Windows against the WSL server: hostname, `portable`, 16 cores, 11 processes |
+| `osmosis bench` | `procfs` 17.8 ms/s with 310 processes, 1313 threads and 400 connection ends, all attributed; `portable` 19.6 ms/s on the same load |
+| Page | rendered by headless Edge on Windows against the WSL server |
 | `preview`, `wallpaper` | exit 1, "no native desktop host on this OS yet" (by design) |
 
-Gaps, all from the `portable` provider (`src/telemetry/portable.rs`) being the only one on Linux:
+Remaining gaps:
 
-- no TCP table, so the connection ring is always empty and the doctor's chatty check cannot fire;
-- page faults and hard faults are always 0, so the thrash check cannot fire;
-- no per-process threads or context switches;
-- no hostnames (no DNS cache, no reverse DNS);
-- no process icons or descriptions.
+- no process icons or descriptions (step 6);
+- no native window: `preview` and `wallpaper` (steps 4 and 5);
+- without root, other users' processes show no disk rate and no connections.
 
 Not tested yet: a real Linux desktop (WSL has about 11 processes and no desktop session), a Linux
 browser or WebKitGTK, Hidamari, aarch64, and anything on macOS.
@@ -45,32 +42,24 @@ with the default provider and checks the endpoints, the 403s and the WebSocket s
 Origin check turns it red (checked once by hand). Making the jobs required checks is a repository
 setting.
 
-### 2. Native `procfs` provider
+### 2. Native `procfs` provider (done)
 
-`src/telemetry/linux/`, selected by default on Linux (`default_name()`), `portable` kept as a
-fallback. Sources, per proc(5) (read, not yet verified on this code):
+`src/telemetry/linux/`, the default on Linux; `portable` stays as a fallback. Sources and the
+measured cost are in [architecture.md](architecture.md#linux-telemetry-without-root). The parsers are
+pure functions tested on captured file text; live tests check the provider against its own
+process, its own page faults and a loopback connection it owns on both ends. The caps now report
+threads, thread states, context switches, hard faults and TCP, so the doctor's thrash and chatty
+rules get real input on Linux. Their firing is covered by the OS-neutral doctor tests; a live
+thrash on Linux (which needs real memory pressure) was not provoked.
 
-- system: `/proc/stat` (per-CPU times, `ctxt`), `/proc/meminfo` (`Committed_AS`,
-  `CommitLimit`), `/proc/vmstat` (`pgfault`, `pgmajfault`), `/proc/diskstats`, `/proc/net/dev`;
-- per process: `/proc/<pid>/stat` (ppid, utime, stime, minflt, majflt, num_threads, starttime),
-  `/proc/<pid>/status` (voluntary and involuntary context switches), `/proc/<pid>/io`
-  (read and write bytes), `statm` (RSS);
-- connections: `/proc/net/tcp` and `/proc/net/tcp6`, joined to pids through
-  `/proc/<pid>/fd` links of the form `socket:[inode]`.
+Found on the way: sysinfo lists every Linux thread as a process, so `portable` showed 1310
+"processes" for 310 real ones. Fixed, with a test.
 
-Without root, `/proc/<pid>/io` and `/proc/<pid>/fd` of other users' processes are not readable,
-so their disk and connection data is missing. That matches the no-admin stance on Windows; say it
-in the README rather than ask for root.
+### 3. Reverse DNS (done)
 
-Providers return cumulative counters only and all diffing stays in `src/engine.rs`, as on
-Windows. Parsers are pure functions over the file text and unit-tested with captured fixtures.
-Done when the caps report hard faults and connections, the doctor's thrash and chatty checks fire
-on Linux in a test, and `bench` shows the cost next to `portable`'s 0.8 ms/s.
-
-### 3. Reverse DNS
-
-`TelemetryProvider::dns` through `getnameinfo` on a background thread, rate-limited like the
-Windows fallback, and off with `--no-resolve`.
+`getnameinfo` (`src/telemetry/linux/dns.rs`) behind the background resolver now shared with
+Windows (`src/telemetry/resolve.rs`): public addresses only, each asked once, organisation domain
+kept, off with `--no-resolve`. Tested live against 8.8.8.8 and a TEST-NET address with no name.
 
 ### 4. `preview` mode through WebKitGTK
 

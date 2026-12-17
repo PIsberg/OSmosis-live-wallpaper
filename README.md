@@ -74,7 +74,7 @@ windows cover the desktop it pauses by itself and uses almost no CPU.
 
 | Option | Meaning |
 |---|---|
-| `--provider nt\|portable\|mock` | where the data comes from: `nt` (Windows native, default), `portable` (cross-platform, fewer details), `mock` (synthetic) |
+| `--provider nt\|procfs\|portable\|mock` | where the data comes from: `nt` (Windows native, default there), `procfs` (Linux native, default there), `portable` (cross-platform, fewer details), `mock` (synthetic) |
 | `--fps <n>` | frame-rate cap (default 30; drops to 15 while the machine is calm) |
 | `--duration <s>` | exit after this many seconds |
 | `--no-pause` | wallpaper: keep rendering while windows cover the desktop (for screen capture) |
@@ -181,7 +181,7 @@ after 30 s, a spawn storm within seconds, and a leak after 2 minutes.
 ## Development
 
 ```
-cargo test                     # 46 on Windows, 30 on Linux; some read live data, one needs a network
+cargo test                     # 47 on Windows, 49 on Linux; some read live data, two need a network
 cargo clippy --all-targets     # expected: 0 warnings
 cargo fmt --check
 cargo check --target x86_64-unknown-linux-gnu   # the Linux and macOS seams still compile
@@ -204,7 +204,7 @@ A release build embeds `web/`, so rebuild before testing preview or wallpaper mo
 
 | Path | What it holds |
 |---|---|
-| `src/telemetry/` | data sources: `windows/` (native), `portable.rs`, `mock.rs` |
+| `src/telemetry/` | data sources: `windows/` and `linux/` (native), `portable.rs`, `mock.rs`, `resolve.rs` (reverse DNS) |
 | `src/engine.rs` | turns raw counters into rates, identities and events |
 | `src/diagnose.rs` | the doctor |
 | `src/server.rs`, `src/runtime.rs` | loopback server, history, and the sampling thread |
@@ -220,7 +220,8 @@ Internals, measurements, test coverage and notes on porting to Linux and macOS a
 - With several monitors, one canvas spans all of them.
 - Only the first 64 CPU cores are shown.
 - Linux and macOS run only through `serve` with a third-party wallpaper engine; there is no
-  native desktop host for them yet. On Linux the `portable` provider shows no connections and
-  no page faults. See [docs/linux-plan.md](docs/linux-plan.md).
+  native desktop host for them yet. See [docs/linux-plan.md](docs/linux-plan.md).
+- On Linux, without root, other users' processes (root daemons included) show no disk rates and
+  no connections: their `/proc/<pid>/io` and `/proc/<pid>/fd` are not readable.
 - Wallpaper mode is verified on Windows 11's current desktop layout. The code path for older
   Windows builds is untested.
