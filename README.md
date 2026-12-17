@@ -181,7 +181,7 @@ after 30 s, a spawn storm within seconds, and a leak after 2 minutes.
 ## Development
 
 ```
-cargo test                     # 44 tests; some read live Windows data, one needs a network
+cargo test                     # 46 on Windows, 30 on Linux; some read live data, one needs a network
 cargo clippy --all-targets     # expected: 0 warnings
 cargo fmt --check
 cargo check --target x86_64-unknown-linux-gnu   # the Linux and macOS seams still compile
@@ -189,6 +189,8 @@ cargo check --target aarch64-apple-darwin
 ```
 
 The cross-target checks need `rustup target add x86_64-unknown-linux-gnu aarch64-apple-darwin`.
+CI (`.github/workflows/ci.yml`) runs fmt, clippy and the tests on Windows and Linux, the macOS
+cross-check, and `node --check` on each frontend file.
 
 To work on the frontend without rebuilding, serve `web/` from disk and reload the browser
 (PowerShell):
