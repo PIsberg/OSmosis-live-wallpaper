@@ -16,6 +16,7 @@ sysinfo = "0.40.5"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2.191"
+png = "0.18.1"
 
 [target.'cfg(windows)'.dependencies]
 # Desktop host: a WebView2 window pinned behind the desktop icons.

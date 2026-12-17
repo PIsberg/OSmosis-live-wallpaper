@@ -7,7 +7,7 @@ coverage and porting notes: docs/architecture.md.
 ## Commands
 
 - Build: `cargo build --release` (the release exe is locked while any osmosis instance runs).
-- Gates: `cargo test` (47 on Windows, 49 on Linux), `cargo clippy --all-targets` (0 warnings), `cargo fmt --check`, and
+- Gates: `cargo test` (47 on Windows, 53 on Linux), `cargo clippy --all-targets` (0 warnings), `cargo fmt --check`, and
   `cargo check --target x86_64-unknown-linux-gnu` / `--target aarch64-apple-darwin` for the seams.
 - While an osmosis instance runs, build elsewhere: `cargo build --release --target-dir target/next`.
 - Frontend syntax: `node --check web/main.js` and `node --check web/gl.js`, one file per call
@@ -29,6 +29,7 @@ coverage and porting notes: docs/architecture.md.
   `/history`, `/info/{pid}`, `/icon/{pid}` endpoints. `src/runtime.rs`: the sampler thread.
 - `src/diagnose.rs`: the doctor (leak, hog, thrash, spawner, chatty), pure and unit-tested.
 - `src/procinfo.rs`: image path, description, icon, fetched on demand (not on the sampler).
+  Linux (`procinfo/linux.rs`): `.desktop` entry name and hicolor/pixmaps PNG icon.
 - `web/main.js`: world model, physics, particles, UI. `web/gl.js`: renderer.
 
 ## Traps already hit (do not rediscover)

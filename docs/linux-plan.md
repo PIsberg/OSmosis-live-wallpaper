@@ -11,18 +11,17 @@ binary built natively there:
 
 | Check | Result |
 |---|---|
-| `cargo test` | 47 unit + 2 end-to-end, all pass (the Windows-only tests are not compiled) |
+| `cargo test` | 51 unit + 2 end-to-end, all pass (the Windows-only tests are not compiled) |
 | `osmosis serve` | page, `main.js`, `/history` answer 200; wrong token 403; cross-origin WebSocket 403 (`tests/serve.rs`, also in CI) |
 | WebSocket | 101 upgrade; hello, per-core CPU and memory frames, process rows that include the server itself |
 | `/info/<pid>` | correct path from `/proc/<pid>/exe` |
-| `/icon/<pid>` | 204 (not implemented) |
+| `/info/<pid>`, `/icon/<pid>` for htop | `{"path":"/usr/bin/htop","desc":"Htop"}`, a 128 px icon from `/usr/share/pixmaps/htop.png` |
 | `osmosis bench` | `procfs` 17.8 ms/s with 310 processes, 1313 threads and 400 connection ends, all attributed; `portable` 19.6 ms/s on the same load |
 | Page | rendered by headless Edge on Windows against the WSL server |
 | `preview`, `wallpaper` | exit 1, "no native desktop host on this OS yet" (by design) |
 
 Remaining gaps:
 
-- no process icons or descriptions (step 6);
 - no native window: `preview` and `wallpaper` (steps 4 and 5);
 - without root, other users' processes show no disk rate and no connections.
 
@@ -81,11 +80,13 @@ Behind the existing `DesktopPinner`, `OcclusionDetector` and `PointerSource` tra
 Done when wallpaper mode is verified on at least one X11 session and one Wayland compositor, with
 the same `--duration` cleanup guarantees as on Windows.
 
-### 6. Process icons and descriptions
+### 6. Process icons and descriptions (done)
 
-Description from the matching `.desktop` file (`Name`, `Comment`); icon from the icon theme
-(`hicolor` PNGs first; SVG icons need a rasterizer, so decide whether they are worth a
-dependency).
+`src/procinfo/linux.rs`: the name of the `.desktop` entry whose `Exec` program, `TryExec` or
+`StartupWMClass` matches the executable's file name, searched in `XDG_DATA_HOME`, `XDG_DATA_DIRS`,
+flatpak and snap export directories (user entries first), and its icon as PNG from the `hicolor`
+theme or `/usr/share/pixmaps`. SVG-only icons give none; a rasterizer is a large dependency for
+a 48-pixel badge. Verified live in WSL with htop: name "Htop", 128 px icon.
 
 ### 7. Real-desktop verification
 

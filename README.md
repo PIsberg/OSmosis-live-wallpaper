@@ -176,12 +176,12 @@ after 30 s, a spawn storm within seconds, and a leak after 2 minutes.
 | `cargo build` fails with "Access is denied" | OSmosis is still running and Windows locks the exe. Stop it with Ctrl+C, or build with `--target-dir target/next`. |
 | The window is blank or shows "WebView2" errors | Install or repair the WebView2 Runtime (link above). |
 | Spores show IP addresses, not names | The address has no reverse-DNS name, or `--no-resolve` is on. A new connection shows its name within about 10 s. |
-| No icon in a cell | The process is protected (System, some services), or its executable has no icon (svchost). |
+| No icon in a cell | Windows: the process is protected (System, some services), or its executable has no icon (svchost). Linux: no `.desktop` entry names its executable, or the entry's icon exists only as SVG. |
 
 ## Development
 
 ```
-cargo test                     # 47 on Windows, 49 on Linux; some read live data, two need a network
+cargo test                     # 47 on Windows, 53 on Linux; some read live data, two need a network
 cargo clippy --all-targets     # expected: 0 warnings
 cargo fmt --check
 cargo check --target x86_64-unknown-linux-gnu   # the Linux and macOS seams still compile
